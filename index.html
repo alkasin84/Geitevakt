@@ -268,6 +268,9 @@
     margin-top:26px;
     line-height:1.6;
   }
+  .visit-likes{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;margin-top:.55rem;color:var(--ink-soft);font-size:.85rem}
+  .like-btn{font:inherit;border:1px solid var(--line);border-radius:1rem;padding:.35rem .75rem;background:white;color:var(--pine);cursor:pointer}
+  .like-btn[aria-pressed="true"]{background:var(--lichen);border-color:var(--moss)}
 </style>
 </head>
 <body>
@@ -364,7 +367,7 @@ function taskLabel(key){
 function subscribeToLog(){
   db.ref('log').on('value', snapshot => {
     const val = snapshot.val() || {};
-    log = Object.values(val).sort((a,b) => new Date(a.timestamp) - new Date(b.timestamp));
+    log = Object.entries(val).map(([id, entry]) => ({...entry, id})).sort((a,b) => new Date(a.timestamp) - new Date(b.timestamp));
     renderStatus();
     renderToday();
     renderHistory();
@@ -382,6 +385,8 @@ function renderNames(){
     btn.textContent = n;
     btn.onclick = ()=>{
       selectedName = n;
+      renderToday();
+      renderHistory();
       renderNames();
       updateRegisterBtn();
     };
@@ -441,6 +446,33 @@ function renderEntry(e){
   const tasks = (e.tasks||[]).map(k=>`<span class="task-chip">${taskLabel(k)}</span>`).join('');
   const comment = e.comment ? `<div class="comment-text">"${escapeHtml(e.comment)}"</div>` : '';
   li.innerHTML = `<div class="row-top"><span class="today-name">${e.name}</span><span class="today-time">${fmtTime(e.timestamp)}</span></div>${tasks ? `<div class="today-tasks">${tasks}</div>` : ''}${comment}`;
+  const row = document.createElement('div');
+  row.className = 'visit-likes';
+  const likedBy = names.filter(name => e.likes?.[name] === true);
+  const liked = likedBy.includes(selectedName);
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'like-btn';
+  button.textContent = '👍 Liker' + (likedBy.length ? ' · ' + likedBy.length : '');
+  button.setAttribute('aria-pressed', String(liked));
+  button.onclick = async () => {
+    if (!selectedName) {
+      alert('Velg husstand under «Hvem er du?» først.');
+      document.querySelector('#nameGrid button')?.focus();
+      return;
+    }
+    button.disabled = true;
+    try {
+      await db.ref('log').child(e.id).child('likes').child(selectedName).set(liked ? null : true);
+    } catch (error) {
+      alert('Kunne ikke lagre endringen. Prøv igjen.');
+    } finally {
+      button.disabled = false;
+    }
+  };
+  row.append(button);
+  if (likedBy.length) row.append(likedBy.join(', '));
+  li.append(row);
   return li;
 }
 
